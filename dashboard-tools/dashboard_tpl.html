@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>投放日报看板 - __DATE__</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif; background: #0f1117; color: #e0e0e0; }
+  .header { background: linear-gradient(135deg, #1a1f35 0%, #0d1321 100%); padding: 16px 30px; border-bottom: 1px solid #2a3050; display: flex; justify-content: space-between; align-items: center; }
+  .header h1 { font-size: 20px; font-weight: 600; color: #fff; }
+  .header .update-time { font-size: 12px; color: #7a8aaa; }
+  .container { padding: 16px 24px; max-width: 1600px; margin: 0 auto; }
+  .filter-bar { background: #1c2340; border: 1px solid #2a3050; border-radius: 12px; padding: 12px 20px; margin-bottom: 16px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .filter-label { font-size: 12px; color: #7a8aaa; white-space: nowrap; }
+  .filter-group { display: flex; align-items: center; gap: 6px; }
+  .q-btn { padding: 5px 14px; border-radius: 6px; border: 1px solid #2a3050; background: #151c30; color: #7a8aaa; font-size: 12px; cursor: pointer; transition: all .2s; }
+  .q-btn:hover { border-color: #4080ff; color: #4080ff; }
+  .q-btn.active { background: #4080ff; border-color: #4080ff; color: #fff; font-weight: 600; }
+  .m-btn { padding: 5px 10px; border-radius: 6px; border: 1px solid #2a3050; background: #151c30; color: #7a8aaa; font-size: 12px; cursor: pointer; transition: all .2s; }
+  .m-btn:hover { border-color: #4080ff; color: #4080ff; }
+  .m-btn.active { background: #2a3a6a; border-color: #4080ff; color: #80b0ff; font-weight: 600; }
+  .sel { padding: 5px 10px; border-radius: 6px; border: 1px solid #2a3050; background: #151c30; color: #c0cce0; font-size: 12px; max-width: 140px; }
+  .filter-hint { font-size: 11px; color: #5a6a8a; margin-left: auto; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; margin-bottom: 16px; }
+  .kpi-card { background: linear-gradient(135deg, #1c2340 0%, #151c30 100%); border: 1px solid #2a3050; border-radius: 12px; padding: 16px 18px; position: relative; overflow: hidden; }
+  .kpi-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+  .kpi-card.blue::before { background: linear-gradient(90deg, #4080ff, #00c8ff); }
+  .kpi-card.green::before { background: linear-gradient(90deg, #00c857, #00ff99); }
+  .kpi-card.orange::before { background: linear-gradient(90deg, #ff8c00, #ffcc00); }
+  .kpi-card.red::before { background: linear-gradient(90deg, #ff4060, #ff8080); }
+  .kpi-card.purple::before { background: linear-gradient(90deg, #8040ff, #cc00ff); }
+  .kpi-label { font-size: 11px; color: #7a8aaa; margin-bottom: 6px; }
+  .kpi-value { font-size: 24px; font-weight: 700; color: #fff; }
+  .kpi-sub { font-size: 10px; color: #5a6a8a; margin-top: 3px; }
+  .charts-row { display: grid; gap: 16px; margin-bottom: 16px; }
+  .charts-2col { grid-template-columns: 3fr 2fr; }
+  .chart-card { background: #1c2340; border: 1px solid #2a3050; border-radius: 12px; padding: 14px 18px; }
+  .chart-title { font-size: 13px; font-weight: 600; color: #c0cce0; margin-bottom: 10px; }
+  .chart-title small { font-size: 11px; color: #5a6a8a; font-weight: 400; margin-left: 6px; }
+  .chart-box { width: 100%; }
+  .section-title { font-size: 15px; font-weight: 600; color: #8090b0; margin: 4px 0 10px 0; padding-left: 10px; border-left: 3px solid #4080ff; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { background: #151c30; color: #7a8aaa; padding: 7px 10px; text-align: right; border-bottom: 1px solid #2a3050; }
+  th:first-child { text-align: left; }
+  td { padding: 6px 10px; border-bottom: 1px solid #1e2840; text-align: right; color: #c0cce0; }
+  td:first-child { text-align: left; color: #fff; font-weight: 500; }
+  tr:hover td { background: #1e2840; }
+  .bar-inline { display: inline-block; height: 5px; border-radius: 2px; background: linear-gradient(90deg, #4080ff, #00c8ff); vertical-align: middle; margin-right: 5px; }
+  .no-data { text-align: center; color: #5a6a8a; padding: 40px; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>📊 投放日报看板 · 2026NEW</h1>
+  <div class="update-time">更新时间：__UPDATE_TIME__ &nbsp;|&nbsp; 数据来源：飞书多维表格</div>
+</div>
+<div class="container">
+
+  <!-- 筛选栏 -->
+  <div class="filter-bar">
+    <span class="filter-label">季度</span>
+    <div class="filter-group" id="q_btns"></div>
+    <span class="filter-label" style="margin-left:10px">月份</span>
+    <div class="filter-group" id="m_btns"></div>
+    <span class="filter-label" style="margin-left:10px">渠道</span>
+    <select class="sel" id="ch_sel"><option value="">全部渠道</option></select>
+    <span class="filter-label" style="margin-left:10px">城市</span>
+    <select class="sel" id="city_sel"><option value="">全部城市</option></select>
+    <div class="filter-hint" id="filter_hint"></div>
+  </div>
+
+  <!-- KPI -->
+  <div class="kpi-grid">
+    <div class="kpi-card blue">
+      <div class="kpi-label">总消耗</div>
+      <div class="kpi-value" id="kpi_spend">-</div>
+      <div class="kpi-sub">万元</div>
+    </div>
+    <div class="kpi-card green">
+      <div class="kpi-label">总线索</div>
+      <div class="kpi-value" id="kpi_leads">-</div>
+      <div class="kpi-sub">条</div>
+    </div>
+    <div class="kpi-card orange">
+      <div class="kpi-label">有效线索</div>
+      <div class="kpi-value" id="kpi_valid">-</div>
+      <div class="kpi-sub">条</div>
+    </div>
+    <div class="kpi-card red">
+      <div class="kpi-label">线索成本</div>
+      <div class="kpi-value" id="kpi_lc">-</div>
+      <div class="kpi-sub">/ 线索</div>
+    </div>
+    <div class="kpi-card purple">
+      <div class="kpi-label">有效线索成本</div>
+      <div class="kpi-value" id="kpi_vc">-</div>
+      <div class="kpi-sub">/ 有效线索</div>
+    </div>
+  </div>
+
+  <!-- 趋势图 -->
+  <p class="section-title">整体趋势</p>
+  <div class="charts-row charts-2col">
+    <div class="chart-card">
+      <div class="chart-title">日消耗 & 线索<small id="trend_hint"></small></div>
+      <div class="chart-box" id="chart_trend" style="height:260px"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">线索成本趋势<small></small></div>
+      <div class="chart-box" id="chart_cost" style="height:260px"></div>
+    </div>
+  </div>
+
+  <!-- 渠道分析 -->
+  <p class="section-title">渠道分析</p>
+  <div class="charts-row charts-2col">
+    <div class="chart-card">
+      <div class="chart-title">渠道消耗对比<small id="ch_hint"></small></div>
+      <div class="chart-box" id="chart_channel_bar" style="height:260px"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">渠道消耗占比</div>
+      <div class="chart-box" id="chart_channel_pie" style="height:260px"></div>
+    </div>
+  </div>
+
+  <!-- 城市分析 -->
+  <p class="section-title">城市分析</p>
+  <div class="charts-row charts-2col">
+    <div class="chart-card">
+      <div class="chart-title">城市消耗排行<small id="city_spend_hint"></small></div>
+      <div class="chart-box" id="chart_city_spend" style="height:280px"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">城市有效线索排行<small id="city_valid_hint"></small></div>
+      <div class="chart-box" id="chart_city_valid" style="height:280px"></div>
+    </div>
+  </div>
+
+  <!-- 城市月度明细表 -->
+  <p class="section-title">城市月度消耗明细（1-4月）</p>
+  <div class="chart-card" style="margin-bottom:16px">
+    <table>
+      <thead>
+        <tr>
+          <th>城市</th>
+          <th>1月消耗</th><th>1月有效</th>
+          <th>2月消耗</th><th>2月有效</th>
+          <th>3月消耗</th><th>3月有效</th>
+          <th>4月消耗</th><th>4月有效</th>
+        </tr>
+      </thead>
+      <tbody id="city_table"></tbody>
+    </table>
+  </div>
+
+  <!-- 渠道汇总表 -->
+  <p class="section-title">渠道月度汇总</p>
+  <div class="chart-card">
+    <table>
+      <thead>
+        <tr>
+          <th>渠道</th>
+          <th>总消耗(万)</th><th>占比</th>
+          <th>总线索</th><th>有效线索</th>
+          <th>线索成本</th><th>有效成本</th>
+        </tr>
+      </thead>
+      <tbody id="ch_table"></tbody>
+    </table>
+  </div>
+
+</div>
+
+<script>
+const ALL_MONTHS   = __JS_MONTHS__;
+const ALL_CHANNELS = __JS_CHANNELS__;
+const ALL_CITIES   = __JS_CITIES__;
+const Q_MONTHS     = __JS_Q_MONTHS__;
+const DAILY        = __JS_DAILY__;
+const DAILY_CITY   = __JS_DAILY_CITY__;
+const DAILY_CH     = __JS_DAILY_CH__;
+const CH_MONTH     = __JS_CH_MONTH__;
+const Q_LIST       = __JS_Q_LIST__;
+
+const colors = ["#4080ff","#00c857","#ff8c00","#ff4060","#a040ff","#00c8ff","#ffcc00","#ff6699","#40ffd0","#ff9933"];
+
+let state = { quarter: "__DEFAULT_Q__", months: [], channel: "", city: "" };
+
+function initQBtns() {
+  const c = document.getElementById("q_btns");
+  Q_LIST.forEach(q => {
+    const b = document.createElement("button");
+    b.className = "q-btn" + (q === state.quarter ? " active" : "");
+    b.textContent = q;
+    b.onclick = () => setQuarter(q);
+    c.appendChild(b);
+  });
+}
+
+function initMBtns() {
+  const c = document.getElementById("m_btns");
+  c.innerHTML = "";
+  const qMs = Q_MONTHS[state.quarter] || [];
+  qMs.forEach(m => {
+    const b = document.createElement("button");
+    b.className = "m-btn" + (state.months.includes(m) ? " active" : "");
+    b.textContent = m;
+    b.onclick = () => toggleMonth(m);
+    c.appendChild(b);
+  });
+}
+
+function initSelects() {
+  const chS = document.getElementById("ch_sel");
+  ALL_CHANNELS.forEach(c => chS.add(new Option(c, c)));
+  const ctS = document.getElementById("city_sel");
+  ALL_CITIES.forEach(c => ctS.add(new Option(c, c)));
+  chS.onchange = () => { state.channel = chS.value; render(); };
+  ctS.onchange = () => { state.city = ctS.value; render(); };
+}
+
+function setQuarter(q) {
+  state.quarter = q;
+  state.months = (Q_MONTHS[q] || []).filter(m => ALL_MONTHS.includes(m));
+  document.querySelectorAll(".q-btn").forEach(b => b.classList.toggle("active", b.textContent === q));
+  initMBtns();
+  render();
+}
+
+function toggleMonth(m) {
+  const i = state.months.indexOf(m);
+  i >= 0 ? state.months.splice(i,1) : state.months.push(m);
+  document.querySelectorAll(".m-btn").forEach(b => b.classList.toggle("active", state.months.includes(b.textContent)));
+  render();
+}
+
+function getFilteredDaily() { return DAILY.filter(r => state.months.includes(r.month)); }
+
+function getFilteredDailyCity() {
+  let rows = DAILY_CITY.filter(r => state.months.includes(r.month));
+  if (state.city) rows = rows.filter(r => r.city === state.city);
+  return rows;
+}
+
+function getFilteredDailyCh() {
+  let rows = DAILY_CH.filter(r => state.months.includes(r.month));
+  if (state.city) rows = rows.filter(r => r.city === state.city);
+  if (state.channel) rows = rows.filter(r => r.channel === state.channel);
+  return rows;
+}
+
+function getFilteredChAgg() {
+  const rows = getFilteredDailyCh();
+  const agg = {};
+  rows.forEach(r => {
+    const c = r.channel;
+    if (!agg[c]) agg[c] = {spend:0, leads:0, valid_leads:0};
+    agg[c].spend += r.spend; agg[c].leads += r.leads; agg[c].valid_leads += r.valid_leads;
+  });
+  return agg;
+}
+
+function getChByMonth() {
+  const r2 = {};
+  ALL_CHANNELS.forEach(c => {
+    r2[c] = {};
+    (Q_MONTHS[state.quarter] || []).forEach(m => {
+      r2[c][m] = (CH_MONTH[c]||{})[m] || {spend:0, leads:0, valid_leads:0};
+    });
+  });
+  return r2;
+}
+
+function getCityByMonth() {
+  const rows = getFilteredDailyCity();
+  const agg = {};
+  rows.forEach(r => {
+    const city = r.city, m = r.month;
+    if (!agg[city]) agg[city] = {};
+    if (!agg[city][m]) agg[city][m] = {spend:0, leads:0, valid_leads:0};
+    agg[city][m].spend += r.spend; agg[city][m].leads += r.leads; agg[city][m].valid_leads += r.valid_leads;
+  });
+  return agg;
+}
+
+function updateKPI() {
+  const rows = getFilteredDaily();
+  const ts = rows.reduce((s,r) => s+r.spend, 0);
+  const tl = rows.reduce((s,r) => s+r.leads, 0);
+  const tv = rows.reduce((s,r) => s+r.valid_leads, 0);
+  const lc = tl > 0 ? ts/tl : 0;
+  const vc = tv > 0 ? ts/tv : 0;
+  document.getElementById("kpi_spend").textContent = (ts/10000).toFixed(1) + "万";
+  document.getElementById("kpi_leads").textContent = Math.round(tl).toLocaleString();
+  document.getElementById("kpi_valid").textContent = Math.round(tv).toLocaleString();
+  document.getElementById("kpi_lc").textContent = lc > 0 ? "¥" + lc.toFixed(0) : "-";
+  document.getElementById("kpi_vc").textContent = vc > 0 ? "¥" + vc.toFixed(0) : "-";
+  const hint = (state.city ? state.city : "全部城市") + " | " + (state.channel ? state.channel : "全部渠道");
+  document.getElementById("filter_hint").textContent = hint;
+}
+
+function renderTrendChart() {
+  const el = document.getElementById("chart_trend");
+  const chart = echarts.getInstanceByDom(el) || echarts.init(el);
+  const rows = getFilteredDaily();
+  document.getElementById("trend_hint").textContent = state.months.join("/") + " · " + rows.length + "天";
+  chart.setOption({
+    backgroundColor: "transparent",
+    tooltip: { trigger: "axis", axisPointer: { type: "cross" } },
+    legend: { data: ["消耗(万)","线索数"], textStyle: { color: "#7a8aaa" }, top: 0 },
+    grid: { left: 50, right: 20, bottom: 35, top: 38 },
+    xAxis: { type: "category", data: rows.map(r=>r.date.slice(5)), axisLabel: { color: "#7a8aaa", fontSize: 10, rotate: rows.length>40?45:0 }, axisLine: { lineStyle: { color: "#2a3050" } } },
+    yAxis: [
+      { type: "value", name: "消耗", nameTextStyle: { color: "#7a8aaa", fontSize: 10 }, axisLabel: { color: "#7a8aaa", fontSize: 10 }, splitLine: { lineStyle: { color: "#1e2840" } }, axisLine: { lineStyle: { color: "#2a3050" } } },
+      { type: "value", name: "线索", nameTextStyle: { color: "#7a8aaa", fontSize: 10 }, axisLabel: { color: "#7a8aaa", fontSize: 10 }, splitLine: { show: false }, axisLine: { lineStyle: { color: "#2a3050" } } }
+    ],
+    series: [
+      { name: "消耗(万)", type: "bar", data: rows.map(r=>r.spend/10000), itemStyle: { color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:"#4080ff"},{offset:1,color:"#0040a0"}]) }, barMaxWidth: 20 },
+      { name: "线索数", type: "line", yAxisIndex: 1, data: rows.map(r=>r.leads), smooth: true, lineStyle: { color: "#00c857", width: 2 }, itemStyle: { color: "#00c857" }, symbol: "none", areaStyle: { color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:"rgba(0,200,87,0.15)"},{offset:1,color:"rgba(0,200,87,0)"}]) } }
+    ]
+  }, true);
+}
+
+function renderCostChart() {
+  const el = document.getElementById("chart_cost");
+  const chart = echarts.getInstanceByDom(el) || echarts.init(el);
+  const rows = getFilteredDaily().filter(r => r.lead_cost > 0 && r.lead_cost < 50000);
+  chart.setOption({
+    backgroundColor: "transparent",
+    tooltip: { trigger: "axis" },
+    legend: { data: ["线索成本","有效成本"], textStyle: { color: "#7a8aaa" }, top: 0 },
+    grid: { left: 60, right: 20, bottom: 35, top: 38 },
+    xAxis: { type: "category", data: rows.map(r=>r.date.slice(5)), axisLabel: { color: "#7a8aaa", fontSize: 10, rotate: rows.length>40?45:0 }, axisLine: { lineStyle: { color: "#2a3050" } } },
+    yAxis: { type: "value", axisLabel: { color: "#7a8aaa", fontSize: 10, formatter: v => "¥"+v.toFixed(0) }, splitLine: { lineStyle: { color: "#1e2840" } }, axisLine: { lineStyle: { color: "#2a3050" } } },
+    series: [
+      { name: "线索成本", type: "line", data: rows.map(r=>r.lead_cost), smooth: true, lineStyle: { color: "#ff8c00", width: 2 }, itemStyle: { color: "#ff8c00" }, symbol: "circle", symbolSize: 3 },
+      { name: "有效成本", type: "line", data: rows.map(r=>r.valid_cost>0&&r.valid_cost<50000?r.valid_cost:null), smooth: true, lineStyle: { color: "#a040ff", width: 2 }, itemStyle: { color: "#a040ff" }, symbol: "circle", symbolSize: 3 }
+    ]
+  }, true);
+}
+
+function renderChannelBar() {
+  const el = document.getElementById("chart_channel_bar");
+  const chart = echarts.getInstanceByDom(el) || echarts.init(el);
+  const chByMonth = getChByMonth();
+  const months = Q_MONTHS[state.quarter] || [];
+  document.getElementById("ch_hint").textContent = months.join("/");
+  const series = ALL_CHANNELS.slice(0,8).map((c,i) => ({
+    name: c, type: "bar",
+    data: months.map(m=>((chByMonth[c]||{})[m]||{spend:0}).spend/10000),
+    itemStyle: { color: colors[i%colors.length] }, barMaxWidth: 40
+  }));
+  chart.setOption({
+    backgroundColor: "transparent",
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, formatter: params => { let s=params[0].name+"<br/>"; params.forEach(p=>{if(p.value>0)s+=p.marker+p.seriesName+": ¥"+p.value.toFixed(1)+"万<br/>";}); return s; }},
+    legend: { top: 0, textStyle: { color: "#7a8aaa", fontSize: 10 }, itemWidth: 10, itemHeight: 10 },
+    grid: { left: 55, right: 10, bottom: 35, top: months.length>3?55:40 },
+    xAxis: { type: "category", data: months, axisLabel: { color: "#7a8aaa", fontSize: 11 }, axisLine: { lineStyle: { color: "#2a3050" } } },
+    yAxis: { type: "value", axisLabel: { color: "#7a8aaa", fontSize: 10, formatter: v => v+"万" }, splitLine: { lineStyle: { color: "#1e2840" } }, axisLine: { lineStyle: { color: "#2a3050" } } },
+    series
+  }, true);
+}
+
+function renderChannelPie() {
+  const el = document.getElementById("chart_channel_pie");
+  const chart = echarts.getInstanceByDom(el) || echarts.init(el);
+  const agg = getFilteredChAgg();
+  const total = Object.values(agg).reduce((s,r)=>s+r.spend,0);
+  const pieData = Object.entries(agg).sort((a,b)=>b[1].spend-a[1].spend).slice(0,8).map(([c,i],idx)=>({name:c,value:parseFloat((i.spend/10000).toFixed(1)),itemStyle:{color:colors[idx%colors.length]}}));
+  chart.setOption({
+    backgroundColor: "transparent",
+    tooltip: { trigger: "item", formatter: "{b}: ¥{c}万 ({d}%)" },
+    legend: { top: "bottom", textStyle: { color: "#7a8aaa", fontSize: 10 }, itemWidth: 10, itemHeight: 10 },
+    series: [{ type: "pie", radius: ["38%","68%"], center: ["50%","45%"], data: pieData, label: { color: "#c0cce0", fontSize: 11 }, labelLine: { lineStyle: { color: "#3a4a6a" } } }]
+  }, true);
+}
+
+function renderCityCharts() {
+  const cityAgg = getCityByMonth();
+  const months4 = ["1月","2月","3月","4月"];
+  const cityRank = Object.entries(cityAgg).map(([city,mdata])=>({
+    city, spend: months4.reduce((s,m)=>s+((mdata[m]||{}).spend||0),0),
+    valid: months4.reduce((s,m)=>s+((mdata[m]||{}).valid_leads||0),0)
+  })).filter(r=>r.spend>0).sort((a,b)=>b.spend-a.spend).slice(0,12);
+
+  const sc = echarts.getInstanceByDom(document.getElementById("chart_city_spend")) || echarts.init(document.getElementById("chart_city_spend"));
+  sc.setOption({
+    backgroundColor: "transparent",
+    tooltip: { trigger: "axis", formatter: p => p[0].name+": ¥"+p[0].value+"万" },
+    grid: { left: 70, right: 60, bottom: 35, top: 15 },
+    xAxis: { type: "value", axisLabel: { color: "#7a8aaa", fontSize: 10, formatter: v => v+"万" }, splitLine: { lineStyle: { color: "#1e2840" } }, axisLine: { lineStyle: { color: "#2a3050" } } },
+    yAxis: { type: "category", data: cityRank.map(r=>r.city).reverse(), axisLabel: { color: "#c0cce0", fontSize: 11 }, axisLine: { lineStyle: { color: "#2a3050" } } },
+    series: [{ type: "bar", data: cityRank.map(r=>(r.spend/10000).toFixed(1)).reverse(), itemStyle: { color: new echarts.graphic.LinearGradient(1,0,0,0,[{offset:0,color:"#4080ff"},{offset:1,color:"#00c8ff"}]) }, barMaxWidth: 16, label: { show: true, position: "right", formatter: v => "¥"+v+"万", color: "#7a8aaa", fontSize: 10 } }]
+  }, true);
+
+  const vc = echarts.getInstanceByDom(document.getElementById("chart_city_valid")) || echarts.init(document.getElementById("chart_city_valid"));
+  vc.setOption({
+    backgroundColor: "transparent",
+    tooltip: { trigger: "axis", formatter: p => p[0].name+": "+p[0].value+"条" },
+    grid: { left: 70, right: 50, bottom: 35, top: 15 },
+    xAxis: { type: "value", axisLabel: { color: "#7a8aaa", fontSize: 10 }, splitLine: { lineStyle: { color: "#1e2840" } }, axisLine: { lineStyle: { color: "#2a3050" } } },
+    yAxis: { type: "category", data: cityRank.map(r=>r.city).reverse(), axisLabel: { color: "#c0cce0", fontSize: 11 }, axisLine: { lineStyle: { color: "#2a3050" } } },
+    series: [{ type: "bar", data: cityRank.map(r=>Math.round(r.valid)).reverse(), itemStyle: { color: new echarts.graphic.LinearGradient(1,0,0,0,[{offset:0,color:"#00c857"},{offset:1,color:"#00ff99"}]) }, barMaxWidth: 16, label: { show: true, position: "right", formatter: v => v, color: "#7a8aaa", fontSize: 10 } }]
+  }, true);
+
+  document.getElementById("city_spend_hint").textContent = cityRank.length + "城市";
+  document.getElementById("city_valid_hint").textContent = cityRank.length + "城市";
+}
+
+function renderTables() {
+  const cityAgg = getCityByMonth();
+  const months4 = ["1月","2月","3月","4月"];
+  const cityRows = Object.entries(cityAgg).map(([city,mdata])=>({city,...mdata})).sort((a,b)=>{
+    const sa = months4.reduce((s,m)=>s+((b[m]||{}).spend||0),0);
+    const sb = months4.reduce((s,m)=>s+((a[m]||{}).spend||0),0);
+    return sa-sb;
+  });
+  let ct = "";
+  cityRows.slice(0,20).forEach(r => {
+    ct += "<tr><td>" + r.city + "</td>";
+    months4.forEach(m => {
+      const d = r[m]||{};
+      ct += "<td>" + (d.spend>0?"¥"+(d.spend/10000).toFixed(1)+"万":"-") + "</td>";
+      ct += "<td>" + (d.valid_leads>0?Math.round(d.valid_leads):"-") + "</td>";
+    });
+    ct += "</tr>";
+  });
+  document.getElementById("city_table").innerHTML = ct || "<tr><td colspan='17' class='no-data'>暂无数据</td></tr>";
+
+  const agg = getFilteredChAgg();
+  const total = Object.values(agg).reduce((s,r)=>s+r.spend,0);
+  let cht = "";
+  Object.entries(agg).sort((a,b)=>b[1].spend-a[1].spend).forEach(([c,v]) => {
+    const pct = total>0?(v.spend/total*100).toFixed(1):0;
+    const lc = v.leads>0?(v.spend/v.leads).toFixed(0):"-";
+    const vc = v.valid_leads>0?(v.spend/v.valid_leads).toFixed(0):"-";
+    cht += "<tr><td>"+c+"</td><td>¥"+(v.spend/10000).toFixed(1)+"</td><td><span class='bar-inline' style='width:"+Math.round(pct*0.5)+"px'></span>"+pct+"%</td><td>"+Math.round(v.leads)+"</td><td>"+Math.round(v.valid_leads)+"</td><td>"+(lc==="-"?"-":"¥"+lc)+"</td><td>"+(vc==="-"?"-":"¥"+vc)+"</td></tr>";
+  });
+  document.getElementById("ch_table").innerHTML = cht || "<tr><td colspan='7' class='no-data'>暂无数据</td></tr>";
+}
+
+function render() {
+  updateKPI();
+  renderTrendChart();
+  renderCostChart();
+  renderChannelBar();
+  renderChannelPie();
+  renderCityCharts();
+  renderTables();
+}
+
+window.addEventListener("resize", () => {
+  ["chart_trend","chart_cost","chart_channel_bar","chart_channel_pie","chart_city_spend","chart_city_valid"].forEach(id => { const c=echarts.getInstanceByDom(document.getElementById(id)); if(c)c.resize(); });
+});
+
+initQBtns();
+initMBtns();
+initSelects();
+setQuarter(state.quarter);
+</script>
+</body>
+</html>

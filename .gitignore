@@ -1,0 +1,16 @@
+# 缓存和临时文件
+cache/
+*.log
+*.tmp
+
+# 本地依赖
+node_modules/
+.env
+
+# IDE
+.DS_Store
+.vscode/
+.idea/
+
+# 其他 netlify 配置文件含 site ID，保持在 netlify.toml 中
+netlify.toml
